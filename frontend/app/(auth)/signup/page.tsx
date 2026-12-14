@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AuthShell } from "@/components/auth-shell";
@@ -16,7 +16,14 @@ import { useAuthStore } from "@/lib/auth-store";
 export default function SignupPage() {
   const router = useRouter();
   const setSession = useAuthStore((s) => s.setSession);
+  const user = useAuthStore((s) => s.user);
   const [serverError, setServerError] = useState<string | null>(null);
+  const [slow, setSlow] = useState(false);
+  const slowTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (user) router.replace("/dashboard");
+  }, [user, router]);
 
   const {
     register,
@@ -26,6 +33,8 @@ export default function SignupPage() {
 
   async function onSubmit(values: SignupInput) {
     setServerError(null);
+    setSlow(false);
+    slowTimer.current = setTimeout(() => setSlow(true), 5000);
     try {
       const data = await apiFetch<{ user: any; accessToken: string }>("/api/auth/signup", {
         method: "POST",
@@ -36,6 +45,9 @@ export default function SignupPage() {
       router.push("/dashboard");
     } catch (err: any) {
       setServerError(err.message || "Something went wrong");
+    } finally {
+      if (slowTimer.current) clearTimeout(slowTimer.current);
+      setSlow(false);
     }
   }
 
@@ -67,6 +79,9 @@ export default function SignupPage() {
             <Input id="password" type="password" placeholder="At least 8 characters" {...register("password")} error={errors.password?.message} />
           </div>
 
+          {slow ? (
+            <p className="text-sm text-subtle">The server is waking up (free hosting sleeps when idle). This can take up to a minute.</p>
+          ) : null}
           {serverError ? <p className="text-sm text-danger">{serverError}</p> : null}
 
           <Button type="submit" size="lg" className="w-full" isLoading={isSubmitting}>

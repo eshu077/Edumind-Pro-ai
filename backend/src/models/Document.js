@@ -3,7 +3,7 @@ const mongoose = require("mongoose");
 const chunkSchema = new mongoose.Schema(
   {
     text: { type: String, required: true },
-    embedding: { type: [Number], required: true },
+    embedding: { type: [Number], default: [] }, // only filled when USE_LOCAL_EMBEDDINGS=true
     chunkIndex: { type: Number, required: true },
   },
   { _id: false }

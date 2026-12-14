@@ -1,8 +1,7 @@
 const Quiz = require("../models/Quiz");
 const QuizAttempt = require("../models/QuizAttempt");
-const groq = require("../config/groq");
+const { completeJson, completeText, friendlyError } = require("../ai/llm");
 
-const QUIZ_MODEL = "llama-3.3-70b-versatile";
 
 const TYPE_LABELS = {
   mcq: "multiple choice (exactly 4 options)",
@@ -68,15 +67,11 @@ async function createQuiz(req, res, next) {
     res.status(202).json({ success: true, quiz: quiz.toSummary() });
 
     try {
-      const completion = await groq.chat.completions.create({
-        model: QUIZ_MODEL,
-        messages: [{ role: "user", content: buildPrompt({ topic, difficulty, questionCount: count, types: validTypes }) }],
+      const parsed = await completeJson({
+        prompt: buildPrompt({ topic, difficulty, questionCount: count, types: validTypes }),
         temperature: 0.6,
-        response_format: { type: "json_object" },
+        maxTokens: Math.min(8000, 1800 + count * 260),
       });
-
-      const raw = completion.choices?.[0]?.message?.content || "{}";
-      const parsed = JSON.parse(stripCodeFences(raw));
 
       const questions = (Array.isArray(parsed.questions) ? parsed.questions : [])
         .slice(0, count)
@@ -101,7 +96,7 @@ async function createQuiz(req, res, next) {
     } catch (genErr) {
       console.error("Quiz generation failed:", genErr);
       quiz.status = "failed";
-      quiz.errorMessage = "Couldn't generate this quiz. Try again, or adjust the topic/settings.";
+      quiz.errorMessage = friendlyError(genErr);
       await quiz.save();
     }
   } catch (err) {

@@ -8,8 +8,6 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      - key: PORT
-        value: 5000
       - key: MONGO_URI
         sync: false
       - key: CLIENT_URL
@@ -36,6 +34,10 @@ services:
         sync: false
       - key: TAVILY_API_KEY
         sync: false
+      - key: GROQ_MODEL
+        sync: false
+      - key: APP_TIMEZONE
+        value: Asia/Kolkata
       - key: CLOUDINARY_CLOUD_NAME
         sync: false
       - key: CLOUDINARY_API_KEY

@@ -1,8 +1,7 @@
 const Note = require("../models/Note");
 const Document = require("../models/Document");
-const groq = require("../config/groq");
+const { completeJson, completeText, friendlyError } = require("../ai/llm");
 
-const NOTE_MODEL = "llama-3.3-70b-versatile";
 const VALID_FORMATS = ["notes", "cheatsheet", "summary", "flashcards", "mind_map", "interview_questions"];
 
 const FORMAT_INSTRUCTIONS = {
@@ -56,22 +55,12 @@ async function createNote(req, res, next) {
       const contextPrefix = await buildContextPrefix(documentId, req.user._id);
 
       if (format === "flashcards") {
-        const completion = await groq.chat.completions.create({
-          model: NOTE_MODEL,
-          messages: [
-            {
-              role: "user",
-              content: `${contextPrefix}Generate 10 to 20 flashcards on "${topic}" as a single valid JSON object — no markdown fences, no commentary.
+        const parsed = await completeJson({
+          prompt: `${contextPrefix}Generate 10 to 20 flashcards on "${topic}" as a single valid JSON object — no markdown fences, no commentary.
 Schema: { "title": string, "flashcards": [ { "front": string, "back": string } ] }
 Return ONLY the JSON object.`,
-            },
-          ],
-          temperature: 0.5,
-          response_format: { type: "json_object" },
+          maxTokens: 3500,
         });
-
-        const raw = completion.choices?.[0]?.message?.content || "{}";
-        const parsed = JSON.parse(stripCodeFences(raw));
         const flashcards = (Array.isArray(parsed.flashcards) ? parsed.flashcards : [])
           .map((f) => ({ front: String(f.front || ""), back: String(f.back || "") }))
           .filter((f) => f.front && f.back);
@@ -84,8 +73,7 @@ Return ONLY the JSON object.`,
         await note.save();
       } else {
         const instruction = FORMAT_INSTRUCTIONS[format];
-        const completion = await groq.chat.completions.create({
-          model: NOTE_MODEL,
+        const raw = await completeText({
           messages: [
             {
               role: "user",
@@ -93,9 +81,8 @@ Return ONLY the JSON object.`,
             },
           ],
           temperature: 0.5,
+          maxTokens: 4000,
         });
-
-        const raw = completion.choices?.[0]?.message?.content || "";
         const content = stripCodeFences(raw);
         if (!content.trim()) throw new Error("No content was generated");
 
@@ -108,7 +95,7 @@ Return ONLY the JSON object.`,
     } catch (genErr) {
       console.error("Note generation failed:", genErr);
       note.status = "failed";
-      note.errorMessage = "Couldn't generate this — try again, or adjust the topic.";
+      note.errorMessage = friendlyError(genErr);
       await note.save();
     }
   } catch (err) {

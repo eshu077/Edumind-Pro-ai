@@ -1,13 +1,16 @@
-// Embeddings run locally via transformers.js (ONNX runtime under the hood),
-// not through a paid API. The model (~90MB) downloads once on first use and
-// is cached under node_modules/.cache — first request after a fresh install
-// or deploy will be slower while it downloads.
+// OPTIONAL semantic embeddings. Off by default so the app runs on small free hosts.
+// To enable: `npm i @xenova/transformers` in backend and set USE_LOCAL_EMBEDDINGS=true.
 let embedderPromise = null;
+
+function embeddingsEnabled() {
+  return String(process.env.USE_LOCAL_EMBEDDINGS).toLowerCase() === "true";
+}
 
 async function getEmbedder() {
   if (!embedderPromise) {
-    const { pipeline } = await import("@xenova/transformers");
-    embedderPromise = pipeline("feature-extraction", "Xenova/all-MiniLM-L6-v2");
+    embedderPromise = import("@xenova/transformers").then(({ pipeline }) =>
+      pipeline("feature-extraction", "Xenova/all-MiniLM-L6-v2")
+    );
   }
   return embedderPromise;
 }
@@ -19,21 +22,16 @@ async function embedText(text) {
 }
 
 async function embedBatch(texts) {
-  const embedder = await getEmbedder();
   const vectors = [];
-  for (const text of texts) {
-    const output = await embedder(text, { pooling: "mean", normalize: true });
-    vectors.push(Array.from(output.data));
-  }
+  for (const t of texts) vectors.push(await embedText(t));
   return vectors;
 }
 
-// Vectors from this model are already L2-normalized, so a plain dot product
-// equals cosine similarity — no need to divide by magnitudes.
+// Vectors are L2-normalized, so a dot product equals cosine similarity.
 function cosineSimilarity(a, b) {
   let dot = 0;
   for (let i = 0; i < a.length; i++) dot += a[i] * b[i];
   return dot;
 }
 
-module.exports = { embedText, embedBatch, cosineSimilarity };
+module.exports = { embeddingsEnabled, embedText, embedBatch, cosineSimilarity };

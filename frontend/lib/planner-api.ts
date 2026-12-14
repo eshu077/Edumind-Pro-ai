@@ -20,10 +20,18 @@ export async function createTask(title: string, date: string) {
   return data.task;
 }
 
+// Local calendar date (YYYY-MM-DD), not UTC, so "today" matches what the user sees.
+export function localDateStr(d: Date = new Date()) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
 export async function toggleTask(id: string, completed: boolean) {
   return apiFetch<{ task: StudyTask; xp: number; streak: number }>(`/api/planner/tasks/${id}`, {
     method: "PATCH",
-    body: JSON.stringify({ completed }),
+    body: JSON.stringify({ completed, today: localDateStr() }),
   });
 }
 

@@ -20,6 +20,9 @@ const authLimiter = rateLimit({
   message: { success: false, message: "Too many attempts. Please try again later." },
   standardHeaders: true,
   legacyHeaders: false,
+  // Requests can pass through Vercel then Render; use the first X-Forwarded-For entry (the client).
+  keyGenerator: (req) => (req.headers["x-forwarded-for"] || "").split(",")[0].trim() || req.ip,
+  validate: { xForwardedForHeader: false, trustProxy: false, ip: false },
 });
 
 router.post("/signup", authLimiter, signup);

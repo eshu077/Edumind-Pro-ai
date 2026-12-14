@@ -1,7 +1,6 @@
 const CareerPlan = require("../models/CareerPlan");
-const groq = require("../config/groq");
+const { completeJson, completeText, friendlyError } = require("../ai/llm");
 
-const CAREER_MODEL = "llama-3.3-70b-versatile";
 const VALID_LEVELS = ["student", "entry", "mid", "senior"];
 
 function buildPrompt({ targetRole, currentSkills, experienceLevel }) {
@@ -50,15 +49,11 @@ async function createCareerPlan(req, res, next) {
     res.status(202).json({ success: true, plan: plan.toSummary() });
 
     try {
-      const completion = await groq.chat.completions.create({
-        model: CAREER_MODEL,
-        messages: [{ role: "user", content: buildPrompt({ targetRole, currentSkills, experienceLevel }) }],
+      const parsed = await completeJson({
+        prompt: buildPrompt({ targetRole, currentSkills, experienceLevel }),
         temperature: 0.5,
-        response_format: { type: "json_object" },
+        maxTokens: 3500,
       });
-
-      const raw = completion.choices?.[0]?.message?.content || "{}";
-      const parsed = JSON.parse(stripCodeFences(raw));
 
       plan.title = String(parsed.title || `${targetRole} Career Plan`);
       plan.summary = String(parsed.summary || "");
@@ -77,7 +72,7 @@ async function createCareerPlan(req, res, next) {
     } catch (genErr) {
       console.error("Career plan generation failed:", genErr);
       plan.status = "failed";
-      plan.errorMessage = "Couldn't generate this — try again, or adjust the target role.";
+      plan.errorMessage = friendlyError(genErr);
       await plan.save();
     }
   } catch (err) {

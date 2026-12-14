@@ -4,21 +4,17 @@ import { useEffect } from "react";
 import { useAuthStore } from "./auth-store";
 import { refreshAccessToken } from "./api";
 
-// Runs once on mount to silently restore a session from the httpOnly
-// refresh cookie, since the access token itself only ever lives in memory.
+// On a fresh page load the access token (memory only) is gone, so restore the
+// session from the httpOnly refresh cookie. Skipped when we just logged in.
 export function useHydrateAuth() {
-  const setHydrating = useAuthStore((s) => s.setHydrating);
-  const clearSession = useAuthStore((s) => s.clearSession);
-
   useEffect(() => {
-    let cancelled = false;
+    const { user, setHydrating, clearSession } = useAuthStore.getState();
+    if (user) {
+      setHydrating(false);
+      return;
+    }
     refreshAccessToken().then((token) => {
-      if (cancelled) return;
       if (!token) clearSession();
     });
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 }

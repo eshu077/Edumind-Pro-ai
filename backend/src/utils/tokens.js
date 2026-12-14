@@ -1,4 +1,5 @@
 const jwt = require("jsonwebtoken");
+const crypto = require("crypto");
 
 function generateAccessToken(userId) {
   return jwt.sign({ sub: userId }, process.env.JWT_ACCESS_SECRET, {
@@ -7,7 +8,8 @@ function generateAccessToken(userId) {
 }
 
 function generateRefreshToken(userId) {
-  return jwt.sign({ sub: userId }, process.env.JWT_REFRESH_SECRET, {
+  // jti makes every refresh token unique, so rotation always invalidates the old one
+  return jwt.sign({ sub: userId, jti: crypto.randomUUID() }, process.env.JWT_REFRESH_SECRET, {
     expiresIn: process.env.JWT_REFRESH_EXPIRES || "30d",
   });
 }

@@ -2,77 +2,67 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Card } from "@/components/ui/card";
+import { ArrowUpRight } from "lucide-react";
 import { useAuthStore } from "@/lib/auth-store";
 import { listRoadmaps } from "@/lib/roadmap-api";
-import {
-  Flame,
-  Trophy,
-  Compass,
-  BrainCircuit,
-  FileText,
-  BookOpenText,
-  NotebookPen,
-  CalendarClock,
-  Briefcase,
-} from "lucide-react";
 
-const quickLinks = [
-  { href: "/dashboard/tutor", label: "AI Tutor", icon: BrainCircuit },
-  { href: "/dashboard/documents", label: "Documents", icon: FileText },
-  { href: "/dashboard/roadmap", label: "Roadmaps", icon: Compass },
-  { href: "/dashboard/quizzes", label: "Knowledge Check", icon: BookOpenText },
-  { href: "/dashboard/notes", label: "AI Notes", icon: NotebookPen },
-  { href: "/dashboard/planner", label: "Study Planner", icon: CalendarClock },
-  { href: "/dashboard/career", label: "Career Mentor", icon: Briefcase },
+const shortcuts = [
+  { href: "/dashboard/tutor", label: "AI Tutor", hint: "Ask anything, or about your documents" },
+  { href: "/dashboard/documents", label: "Documents", hint: "Upload notes and question them" },
+  { href: "/dashboard/quizzes", label: "Knowledge check", hint: "Quiz yourself on a topic" },
+  { href: "/dashboard/notes", label: "Notes", hint: "Cheat sheets and flashcards" },
+  { href: "/dashboard/roadmap", label: "Roadmaps", hint: "A week-by-week study plan" },
+  { href: "/dashboard/planner", label: "Study planner", hint: "Today's tasks and your streak" },
+  { href: "/dashboard/career", label: "Career mentor", hint: "Skill gaps for the role you want" },
 ];
 
 export default function DashboardOverviewPage() {
   const user = useAuthStore((s) => s.user);
-  const [activeRoadmaps, setActiveRoadmaps] = useState(0);
+  const [activeRoadmaps, setActiveRoadmaps] = useState<number | null>(null);
 
   useEffect(() => {
     listRoadmaps()
-      .then((roadmaps) => setActiveRoadmaps(roadmaps.filter((r) => r.status !== "failed").length))
-      .catch(() => {});
+      .then((r) => setActiveRoadmaps(r.filter((x) => x.status === "ready").length))
+      .catch(() => setActiveRoadmaps(0));
   }, []);
 
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+
   return (
-    <div>
-      <h1 className="font-display text-3xl font-medium text-foreground">
-        Welcome back{user ? `, ${user.name.split(" ")[0]}` : ""}.
+    <div className="max-w-4xl">
+      <h1 className="font-display text-4xl font-medium tracking-tight">
+        {greeting}
+        {user ? `, ${user.name.split(" ")[0]}` : ""}.
       </h1>
-      <p className="mt-2 text-subtle">Here's where you left off.</p>
 
-      <div className="mt-8 grid gap-5 sm:grid-cols-3">
-        <StatCard icon={Flame} label="Current streak" value={`${user?.streak ?? 0} days`} />
-        <StatCard icon={Trophy} label="XP earned" value={String(user?.xp ?? 0)} />
-        <StatCard icon={Compass} label="Active roadmaps" value={String(activeRoadmaps)} />
-      </div>
+      <dl className="mt-8 grid grid-cols-3 divide-x divide-border rounded-xl border border-border bg-surface">
+        {[
+          { label: "Streak", value: `${user?.streak ?? 0} ${user?.streak === 1 ? "day" : "days"}` },
+          { label: "XP", value: String(user?.xp ?? 0) },
+          { label: "Active roadmaps", value: activeRoadmaps === null ? "–" : String(activeRoadmaps) },
+        ].map((s) => (
+          <div key={s.label} className="px-5 py-4">
+            <dt className="font-mono text-[11px] uppercase tracking-widest text-subtle">{s.label}</dt>
+            <dd className="mt-1 font-display text-3xl font-medium">{s.value}</dd>
+          </div>
+        ))}
+      </dl>
 
-      <div className="mt-8">
-        <h2 className="mb-3 font-display text-lg font-medium text-foreground">Jump back in</h2>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {quickLinks.map((link) => (
-            <Link key={link.href} href={link.href}>
-              <Card className="flex items-center gap-3 p-4 transition-colors hover:border-accent/50">
-                <link.icon className="h-4 w-4 text-accent" />
-                <span className="text-sm text-foreground">{link.label}</span>
-              </Card>
+      <h2 className="mb-3 mt-12 font-mono text-[11px] uppercase tracking-widest text-subtle">Jump in</h2>
+      <ul className="divide-y divide-border border-y border-border">
+        {shortcuts.map((s) => (
+          <li key={s.href}>
+            <Link href={s.href} className="group flex items-center justify-between gap-4 py-3.5 transition-colors hover:bg-muted/50">
+              <div className="flex flex-col gap-0.5 px-1 sm:flex-row sm:items-baseline sm:gap-4">
+                <span className="w-44 font-medium">{s.label}</span>
+                <span className="text-sm text-subtle">{s.hint}</span>
+              </div>
+              <ArrowUpRight className="mr-1 h-4 w-4 shrink-0 text-subtle transition-colors group-hover:text-accent" />
             </Link>
-          ))}
-        </div>
-      </div>
+          </li>
+        ))}
+      </ul>
     </div>
-  );
-}
-
-function StatCard({ icon: Icon, label, value }: { icon: any; label: string; value: string }) {
-  return (
-    <Card className="p-6">
-      <Icon className="mb-3 h-5 w-5 text-accent" />
-      <p className="text-2xl font-semibold text-foreground">{value}</p>
-      <p className="mt-1 text-sm text-subtle">{label}</p>
-    </Card>
   );
 }

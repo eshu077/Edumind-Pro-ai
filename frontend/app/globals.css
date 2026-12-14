@@ -2,15 +2,48 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --background: 246 244 239;
+  --surface: 255 255 255;
+  --muted: 237 234 226;
+  --border: 218 214 203;
+  --foreground: 28 30 34;
+  --subtle: 104 108 116;
+  --accent: 194 65 12;
+  --accent-foreground: 255 255 255;
+  --violet: 39 64 122;
+  --violet-foreground: 255 255 255;
+  --success: 31 122 77;
+  --danger: 192 57 43;
+}
+
+.dark {
+  --background: 20 22 26;
+  --surface: 27 30 36;
+  --muted: 37 41 49;
+  --border: 52 57 67;
+  --foreground: 236 234 228;
+  --subtle: 154 160 171;
+  --accent: 242 140 78;
+  --accent-foreground: 20 22 26;
+  --violet: 124 147 224;
+  --violet-foreground: 15 19 32;
+  --success: 79 195 138;
+  --danger: 240 112 95;
+}
+
 html {
+  color-scheme: light;
   scroll-behavior: smooth;
+}
+html.dark {
+  color-scheme: dark;
 }
 
 body {
-  background-color: #0b1120;
-  color: #f5f7fa;
-  background-image: radial-gradient(circle at 15% 0%, rgba(124, 108, 240, 0.16), transparent 40%),
-    radial-gradient(circle at 85% 10%, rgba(245, 166, 35, 0.10), transparent 35%);
+  background-color: rgb(var(--background));
+  color: rgb(var(--foreground));
+  font-feature-settings: "ss01", "cv11";
 }
 
 ::-webkit-scrollbar {
@@ -18,25 +51,24 @@ body {
   height: 10px;
 }
 ::-webkit-scrollbar-track {
-  background: #0b1120;
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #243049;
+  background: rgb(var(--border));
   border-radius: 999px;
-  border: 2px solid #0b1120;
+  border: 2px solid rgb(var(--background));
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #2f3d5c;
+  background: rgb(var(--subtle) / 0.6);
 }
 
-.highlight-mark {
-  background-image: linear-gradient(120deg, #f5a623 0%, #f5a623 100%);
-  background-repeat: no-repeat;
-  background-position: 0 100%;
-  background-size: 100% 0.42em;
-  padding: 0 0.15em;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
+::selection {
+  background: rgb(var(--accent) / 0.25);
+}
+
+:focus-visible {
+  outline: 2px solid rgb(var(--accent));
+  outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -45,9 +77,4 @@ body {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
-}
-
-:focus-visible {
-  outline: 2px solid #f5a623;
-  outline-offset: 2px;
 }

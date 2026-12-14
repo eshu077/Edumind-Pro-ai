@@ -6,12 +6,10 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useAuthStore } from "@/lib/auth-store";
-import { listTasks, createTask, toggleTask, deleteTask, type StudyTask } from "@/lib/planner-api";
+import { listTasks, createTask, toggleTask, deleteTask, localDateStr, type StudyTask } from "@/lib/planner-api";
 import { cn } from "@/lib/utils";
 
-function toDateStr(d: Date) {
-  return d.toISOString().slice(0, 10);
-}
+const toDateStr = localDateStr;
 
 function getWeekDates() {
   const today = new Date();
@@ -119,7 +117,7 @@ export default function PlannerPage() {
 
       <Card className="mt-6 p-5">
         <p className="mb-3 text-sm font-medium text-foreground">
-          {new Date(selectedDate).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
+          {new Date(selectedDate + "T00:00:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
         </p>
 
         <div className="space-y-2">

@@ -5,10 +5,7 @@ import { useEffect, useRef, useState } from "react";
 let mermaidPromise: Promise<any> | null = null;
 function loadMermaid() {
   if (!mermaidPromise) {
-    mermaidPromise = import("mermaid").then((m) => {
-      m.default.initialize({ startOnLoad: false, theme: "dark" });
-      return m.default;
-    });
+    mermaidPromise = import("mermaid").then((m) => m.default);
   }
   return mermaidPromise;
 }
@@ -23,6 +20,8 @@ export function MermaidBlock({ code }: { code: string }) {
     loadMermaid()
       .then(async (mermaid) => {
         try {
+          const dark = document.documentElement.classList.contains("dark");
+          mermaid.initialize({ startOnLoad: false, theme: dark ? "dark" : "neutral", securityLevel: "strict" });
           const { svg } = await mermaid.render(idRef.current, code);
           if (!cancelled && containerRef.current) containerRef.current.innerHTML = svg;
         } catch {

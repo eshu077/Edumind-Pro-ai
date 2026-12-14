@@ -22,10 +22,23 @@ const app = express();
 
 app.set("trust proxy", 1); // required on Render for secure cookies
 
-app.use(helmet());
+// CLIENT_URL may hold one URL or several separated by commas. Trailing slashes are
+// stripped so "https://app.vercel.app/" and "https://app.vercel.app" both work.
+const allowedOrigins = (process.env.CLIENT_URL || "http://localhost:3000")
+  .split(",")
+  .map((o) => o.trim().replace(/\/+$/, ""))
+  .filter(Boolean);
+
+app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
 app.use(
   cors({
-    origin: process.env.CLIENT_URL,
+    origin(origin, callback) {
+      // No Origin header = same-origin / server-to-server / curl: allow.
+      if (!origin || allowedOrigins.includes(origin.replace(/\/+$/, ""))) return callback(null, true);
+      const err = new Error(`Origin ${origin} is not allowed by CORS`);
+      err.statusCode = 403;
+      return callback(err);
+    },
     credentials: true,
   })
 );
@@ -36,8 +49,14 @@ app.use(mongoSanitize());
 app.use(xss());
 app.use(morgan(process.env.NODE_ENV === "production" ? "combined" : "dev"));
 
+app.get("/", (req, res) => res.json({ success: true, service: "EduMind Pro AI API" }));
 app.get("/api/health", (req, res) => {
-  res.json({ success: true, message: "EduMind Pro AI API is running" });
+  res.json({
+    success: true,
+    message: "EduMind Pro AI API is running",
+    groqConfigured: Boolean(process.env.GROQ_API_KEY),
+    webSearchConfigured: Boolean(process.env.TAVILY_API_KEY),
+  });
 });
 
 app.use("/api/auth", authRoutes);

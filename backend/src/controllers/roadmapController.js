@@ -1,7 +1,6 @@
 const Roadmap = require("../models/Roadmap");
-const groq = require("../config/groq");
+const { completeJson, completeText, friendlyError } = require("../ai/llm");
 
-const ROADMAP_MODEL = "llama-3.3-70b-versatile";
 
 function buildPrompt({ subject, difficulty, durationWeeks, goals }) {
   return `You are an expert curriculum designer. Generate a structured learning roadmap as a single valid JSON object — no markdown code fences, no commentary before or after it.
@@ -95,15 +94,11 @@ async function createRoadmap(req, res, next) {
     res.status(202).json({ success: true, roadmap: roadmap.toSummary() });
 
     try {
-      const completion = await groq.chat.completions.create({
-        model: ROADMAP_MODEL,
-        messages: [{ role: "user", content: buildPrompt({ subject, difficulty, durationWeeks: weeks, goals }) }],
+      const parsed = await completeJson({
+        prompt: buildPrompt({ subject, difficulty, durationWeeks: weeks, goals }),
         temperature: 0.5,
-        response_format: { type: "json_object" },
+        maxTokens: Math.min(9000, 1800 + weeks * 240),
       });
-
-      const raw = completion.choices?.[0]?.message?.content || "{}";
-      const parsed = JSON.parse(stripCodeFences(raw));
       const normalized = normalizeRoadmap(parsed, weeks);
 
       roadmap.title = normalized.title;
@@ -116,7 +111,7 @@ async function createRoadmap(req, res, next) {
     } catch (genErr) {
       console.error("Roadmap generation failed:", genErr);
       roadmap.status = "failed";
-      roadmap.errorMessage = "Couldn't generate this roadmap. Try again, or adjust the subject/duration.";
+      roadmap.errorMessage = friendlyError(genErr);
       await roadmap.save();
     }
   } catch (err) {

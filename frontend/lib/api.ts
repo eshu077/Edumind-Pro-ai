@@ -1,10 +1,10 @@
 import { useAuthStore } from "./auth-store";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(/\/+$/, "");
 
-/**
- * Custom Error class to include the status code from the API response
- */
+export const NETWORK_ERROR =
+  "Can't reach the server. On the free plan it sleeps when idle, so give it up to a minute and try again.";
+
 export class ApiError extends Error {
   status: number;
   constructor(message: string, status: number) {
@@ -16,75 +16,78 @@ export class ApiError extends Error {
 
 interface RequestOptions extends RequestInit {
   skipAuth?: boolean;
-  skipRetry?: boolean;
 }
 
-/**
- * Attempts to refresh the JWT access token using the refresh cookie
- */
-export async function refreshAccessToken(): Promise<string | null> {
-  try {
-    const res = await fetch(`${API_URL}/api/auth/refresh`, {
-      method: "POST",
-      credentials: "include",
-    });
+// Auth routes are same-origin (proxied by next.config.js rewrites); everything else hits the API directly.
+function urlFor(path: string) {
+  return path.startsWith("/api/auth/") ? path : `${API_URL}${path}`;
+}
 
-    if (!res.ok) return null;
+let refreshInFlight: Promise<string | null> | null = null;
 
-    const data = await res.json();
-    useAuthStore.getState().setSession(data.user, data.accessToken);
-    return data.accessToken as string;
-  } catch (error) {
-    console.error("Token refresh failed:", error);
-    return null;
+// Single-flight: concurrent callers share one refresh. Refresh tokens rotate, so two
+// parallel refreshes would invalidate each other and log the user out.
+export function refreshAccessToken(): Promise<string | null> {
+  if (!refreshInFlight) {
+    refreshInFlight = (async () => {
+      try {
+        const res = await fetch("/api/auth/refresh", { method: "POST", credentials: "include" });
+        if (!res.ok) return null;
+        const data = await res.json();
+        useAuthStore.getState().setSession(data.user, data.accessToken);
+        return data.accessToken as string;
+      } catch {
+        return null;
+      } finally {
+        refreshInFlight = null;
+      }
+    })();
   }
+  return refreshInFlight;
 }
 
-/**
- * Universal fetch wrapper for API calls
- */
-export async function apiFetch<T = any>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { skipAuth, skipRetry, headers, ...rest } = options;
+// fetch with the bearer token; on 401 it refreshes once and retries.
+export async function authedFetch(path: string, init: RequestInit = {}, retried = false): Promise<Response> {
   const token = useAuthStore.getState().accessToken;
+  const headers = new Headers(init.headers);
+  if (token) headers.set("Authorization", `Bearer ${token}`);
 
-  // 1. Make the request
-  const res = await fetch(`${API_URL}${path}`, {
-    ...rest,
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      ...(token && !skipAuth ? { Authorization: `Bearer ${token}` } : {}),
-      ...headers,
-    },
-  });
+  let res: Response;
+  try {
+    res = await fetch(urlFor(path), { ...init, headers, credentials: "include" });
+  } catch {
+    throw new ApiError(NETWORK_ERROR, 0);
+  }
 
-  // 2. Handle Token Expiration (401 Unauthorized)
-  if (res.status === 401 && !skipAuth && !skipRetry) {
+  if (res.status === 401 && !retried) {
     const newToken = await refreshAccessToken();
-    if (newToken) {
-      // Retry the original request once with the new token
-      return apiFetch<T>(path, { ...options, skipRetry: true });
-    }
-    // If refresh fails, clear the session (logs the user out)
+    if (newToken) return authedFetch(path, init, true);
     useAuthStore.getState().clearSession();
   }
-
-  // 3. Parse Response Body
-  const contentType = res.headers.get("content-type") || "";
-  let body = null;
-
-  if (contentType.includes("application/json")) {
-    body = await res.json();
-  }
-
-  // 4. Handle Errors (This is where your "Roadmap not found" error is caught)
-  if (!res.ok) {
-    const errorMessage = body?.message || `Request failed with status ${res.status}`;
-    // We throw our custom ApiError which includes the status code
-    throw new ApiError(errorMessage, res.status);
-  }
-
-  return body as T;
+  return res;
 }
 
-export { API_URL };
+export async function apiFetch<T = any>(path: string, options: RequestOptions = {}): Promise<T> {
+  const { skipAuth, headers, ...rest } = options;
+  const h = new Headers(headers);
+  if (!h.has("Content-Type") && !(rest.body instanceof FormData)) h.set("Content-Type", "application/json");
+
+  let res: Response;
+  if (skipAuth) {
+    try {
+      res = await fetch(urlFor(path), { ...rest, headers: h, credentials: "include" });
+    } catch {
+      throw new ApiError(NETWORK_ERROR, 0);
+    }
+  } else {
+    res = await authedFetch(path, { ...rest, headers: h });
+  }
+
+  const contentType = res.headers.get("content-type") || "";
+  const body = contentType.includes("application/json") ? await res.json().catch(() => null) : null;
+
+  if (!res.ok) {
+    throw new ApiError(body?.message || `Request failed (${res.status})`, res.status);
+  }
+  return body as T;
+}

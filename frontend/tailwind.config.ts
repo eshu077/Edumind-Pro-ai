@@ -1,5 +1,8 @@
 import type { Config } from "tailwindcss";
 
+// Colours are CSS variables (see globals.css) so light and dark themes share one set of class names.
+const v = (name: string) => `rgb(var(--${name}) / <alpha-value>)`;
+
 const config: Config = {
   darkMode: ["class"],
   content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}"],
@@ -7,49 +10,30 @@ const config: Config = {
     container: {
       center: true,
       padding: "1.5rem",
-      screens: { "2xl": "1280px" },
+      screens: { "2xl": "1200px" },
     },
     extend: {
       colors: {
-        background: "#0B1120",
-        surface: "#111A2E",
-        muted: "#1B2436",
-        border: "#243049",
-        foreground: "#F5F7FA",
-        subtle: "#93A1B8",
-        accent: {
-          DEFAULT: "#F5A623",
-          foreground: "#0B1120",
-        },
-        violet: {
-          DEFAULT: "#7C6CF0",
-          foreground: "#F5F7FA",
-        },
-        success: "#3DDC97",
-        danger: "#F0577B",
+        background: v("background"),
+        surface: v("surface"),
+        muted: v("muted"),
+        border: v("border"),
+        foreground: v("foreground"),
+        subtle: v("subtle"),
+        accent: { DEFAULT: v("accent"), foreground: v("accent-foreground") },
+        violet: { DEFAULT: v("violet"), foreground: v("violet-foreground") },
+        success: v("success"),
+        danger: v("danger"),
       },
       fontFamily: {
-        display: ["var(--font-display)", "serif"],
-        sans: ["var(--font-sans)", "sans-serif"],
+        display: ["var(--font-display)", "Georgia", "serif"],
+        sans: ["var(--font-sans)", "system-ui", "sans-serif"],
+        mono: ["var(--font-mono)", "ui-monospace", "monospace"],
       },
       borderRadius: {
-        lg: "0.75rem",
-        xl: "1rem",
-        "2xl": "1.5rem",
-      },
-      keyframes: {
-        "highlight-sweep": {
-          "0%": { backgroundSize: "0% 0.42em" },
-          "100%": { backgroundSize: "100% 0.42em" },
-        },
-        float: {
-          "0%, 100%": { transform: "translateY(0px)" },
-          "50%": { transform: "translateY(-8px)" },
-        },
-      },
-      animation: {
-        "highlight-sweep": "highlight-sweep 1.1s ease-out forwards",
-        float: "float 6s ease-in-out infinite",
+        lg: "6px",
+        xl: "8px",
+        "2xl": "10px",
       },
     },
   },

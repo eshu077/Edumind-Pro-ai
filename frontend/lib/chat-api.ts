@@ -1,9 +1,8 @@
-import { apiFetch, API_URL } from "./api";
-import { useAuthStore } from "./auth-store";
+import { apiFetch, authedFetch, ApiError } from "./api";
 
 export interface ChatSource {
   title: string;
-  url: string;
+  url?: string;
 }
 
 export interface ChatMessage {
@@ -49,9 +48,10 @@ export async function deleteConversation(id: string) {
 }
 
 interface StreamHandlers {
-  onProvider?: (provider: "groq" | "tavily") => void;
+  onTool?: (label: string) => void;
   onSources?: (sources: ChatSource[]) => void;
   onToken?: (text: string) => void;
+  onActions?: (actions: { type: string; title: string; date: string }[]) => void;
   onDone?: (title: string) => void;
   onError?: (message: string) => void;
 }
@@ -59,49 +59,68 @@ interface StreamHandlers {
 // Manual SSE parsing over fetch, since EventSource can't send an Authorization
 // header or a POST body. Parses "event: x\ndata: {...}\n\n" frames as they arrive.
 export async function streamMessage(conversationId: string, content: string, handlers: StreamHandlers) {
-  const token = useAuthStore.getState().accessToken;
-
-  const res = await fetch(`${API_URL}/api/chat/conversations/${conversationId}/messages`, {
-    method: "POST",
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: JSON.stringify({ content }),
-  });
+  let res: Response;
+  try {
+    res = await authedFetch(`/api/chat/conversations/${conversationId}/messages`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content }),
+    });
+  } catch (err) {
+    handlers.onError?.(err instanceof ApiError ? err.message : "Request failed");
+    return;
+  }
 
   if (!res.ok || !res.body) {
     const body = await res.json().catch(() => null);
-    handlers.onError?.(body?.message || `Request failed with status ${res.status}`);
+    handlers.onError?.(body?.message || `Request failed (${res.status})`);
     return;
   }
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  let finished = false;
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
 
-    const frames = buffer.split("\n\n");
-    buffer = frames.pop() || "";
+      const frames = buffer.split("\n\n");
+      buffer = frames.pop() || "";
 
-    for (const frame of frames) {
-      const eventLine = frame.split("\n").find((l) => l.startsWith("event:"));
-      const dataLine = frame.split("\n").find((l) => l.startsWith("data:"));
-      if (!eventLine || !dataLine) continue;
+      for (const frame of frames) {
+        const lines = frame.split("\n");
+        const eventLine = lines.find((l) => l.startsWith("event:"));
+        const dataLine = lines.find((l) => l.startsWith("data:"));
+        if (!eventLine || !dataLine) continue; // heartbeat comments
+        const event = eventLine.replace("event:", "").trim();
+        let data: any;
+        try {
+          data = JSON.parse(dataLine.replace("data:", "").trim());
+        } catch {
+          continue;
+        }
 
-      const event = eventLine.replace("event:", "").trim();
-      const data = JSON.parse(dataLine.replace("data:", "").trim());
-
-      if (event === "provider") handlers.onProvider?.(data.provider);
-      if (event === "sources") handlers.onSources?.(data.sources);
-      if (event === "token") handlers.onToken?.(data.text);
-      if (event === "done") handlers.onDone?.(data.title);
-      if (event === "error") handlers.onError?.(data.message);
+        if (event === "tool") handlers.onTool?.(data.label);
+        if (event === "sources") handlers.onSources?.(data.sources);
+        if (event === "token") handlers.onToken?.(data.text);
+        if (event === "actions") handlers.onActions?.(data.actions);
+        if (event === "done") {
+          finished = true;
+          handlers.onDone?.(data.title);
+        }
+        if (event === "error") {
+          finished = true;
+          handlers.onError?.(data.message);
+        }
+      }
     }
+  } catch {
+    // connection dropped mid-stream; handled below
   }
+
+  if (!finished) handlers.onError?.("The connection dropped before the answer finished. Please try again.");
 }
